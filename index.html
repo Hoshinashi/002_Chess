@@ -21,7 +21,18 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulat
 button:focus-visible{outline:3px solid #7fe3e0;outline-offset:-3px}
 main{height:100%;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
 #table{height:100%;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
-#board{--s:min(100cqw,100cqh - 292px);position:relative;flex:none;width:var(--s);height:var(--s);display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);border-radius:6px;overflow:hidden;box-shadow:0 0 0 3px #5a3a35,0 14px 30px #0008}
+/* 棋盤外框：--g 是玩家這側的座標寬度，--o 是對面那側（真人對戰時對面也有座標） */
+#frame{--g:20px;--o:6px;--s:calc(min(100cqw,100cqh - 236px) - var(--g) - var(--o));position:relative;flex:none;display:grid;grid-template:var(--o) var(--s) var(--g)/var(--g) var(--s) var(--o);border-radius:8px;overflow:hidden;background:#5a3a35;box-shadow:0 14px 30px #0008}
+.face #frame{--o:20px;--s:calc(min(100cqw,100cqh - 292px) - var(--g) - var(--o))}
+.axis{display:grid;font-size:13px;line-height:1;font-weight:600;color:#f4e3cf}
+.axis span{display:grid;place-items:center}
+.file{grid-auto-flow:column;grid-auto-columns:1fr}
+.rank{grid-auto-rows:1fr}
+.file.near{grid-area:3/2}.rank.near{grid-area:2/1}
+.file.far{grid-area:1/2}.rank.far{grid-area:2/3}
+.far span{transform:rotate(180deg)}
+#table:not(.face) .far{display:none}
+#board{grid-area:2/2;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);border-radius:3px;overflow:hidden}
 .sq{position:relative;padding:0;background:var(--light);display:grid;place-items:center}
 .sq.d{background:var(--dark)}
 .sq svg{position:absolute;inset:4%;width:92%;height:92%;pointer-events:none}
@@ -40,9 +51,8 @@ svg.w,svg.b{fill:var(--f);stroke:var(--k);stroke-width:3.5;stroke-linejoin:round
 .sq.go.hit::after{width:94%;height:94%;background:none;border:5px solid var(--hint);box-shadow:inset 0 0 0 1.5px #fff9}
 .player{flex:none;width:min(100%,560px);height:136px;padding:10px 12px;border-radius:14px;background:var(--panel);display:grid;grid-template:auto 1fr 44px/minmax(0,1fr);gap:4px}
 .face #pb{transform:rotate(180deg)}
-#pb,.flip #pw{order:0}#board{order:1}#pw,.flip #pb{order:2}
-/* 電腦對戰：對手面板不需要按鈕，省下的空間給棋盤 */
-#table:not(.face) #board{--s:min(100cqw,100cqh - 236px)}
+#pb,.flip #pw{order:0}#frame{order:1}#pw,.flip #pb{order:2}
+/* 電腦對戰：對手面板不需要按鈕，省下的空間給棋盤（見 #frame 的 --s） */
 .pc{height:80px;grid-template-rows:auto 1fr}
 .pc .acts{display:none}
 #menu{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;display:grid;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
@@ -91,7 +101,7 @@ legend{padding:0 0 6px;color:var(--soft)}
 .ask .yes{background:var(--last);color:#2a1a2e;font-weight:700}
 @media(orientation:landscape) and (max-height:600px){
 #table{flex-direction:row}
-#board,#table:not(.face) #board{--s:min(100cqh,100cqw - 420px)}
+#frame,.face #frame{--s:calc(min(100cqh,100cqw - 420px) - var(--g) - var(--o))}
 #menu form{width:min(100%,560px)}
 .player{flex:1;width:auto;height:auto;max-width:300px;grid-template-rows:auto auto auto}
 .head{flex-direction:column;gap:0;white-space:normal}
@@ -111,7 +121,11 @@ legend{padding:0 0 6px;color:var(--soft)}
 </svg>
 <main><div id="table">
 <section class="player b" id="pb" aria-label="黑方"></section>
+<div id="frame">
+<div class="axis file far" aria-hidden="true"></div><div class="axis rank far" aria-hidden="true"></div>
 <div id="board" role="group" aria-label="棋盤"></div>
+<div class="axis rank near" aria-hidden="true"></div><div class="axis file near" aria-hidden="true"></div>
+</div>
 <section class="player w" id="pw" aria-label="白方"></section>
 </div></main>
 <div id="menu"><form>
@@ -517,7 +531,7 @@ for(let i=0;i<64;i++){
   q.onclick=()=>tap(i);board.append(q);
 }
 const squares=[...board.children];
-const ask=document.createElement('div');ask.className='ask';ask.hidden=true;ask.setAttribute('role','dialog');board.append(ask);
+const ask=document.createElement('div');ask.className='ask';ask.hidden=true;ask.setAttribute('role','dialog');$('frame').append(ask);
 
 for(const c of 'wb'){
   $('p'+c).innerHTML=`<div class="head"><b></b><span role="status"></span></div><div class="taken"></div>
@@ -628,6 +642,10 @@ function load(d){
 function draw(){
   const s=hist.at(-1),last=n?moves[n-1]:null,check=inCheck(s),vs=game.mode==='pc',flip=vs&&game.me==='b';
   $('table').className=vs?flip?'flip':'':'face';
+  document.querySelectorAll('.axis').forEach(x=>{
+    const names=[...(x.classList.contains('file')?'abcdefgh':'87654321')];if(flip)names.reverse();
+    x.innerHTML=names.map(c=>`<span>${c}</span>`).join('');
+  });
   squares.forEach((q,i)=>{
     const p=s.b[i],go=opts.some(m=>m.to===i),hit=go&&(p||opts.some(m=>m.to===i&&m.ep)),from=last?.from===i;
     q.style.order=flip?63-i:i;
