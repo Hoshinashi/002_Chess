@@ -74,6 +74,7 @@ legend{padding:0 0 6px;color:var(--soft)}
 .taken{display:flex;align-items:center;font-size:14px;color:var(--soft)}
 .taken svg{width:22px;height:22px;margin-right:-7px;flex:none}
 .taken i{font-style:normal;margin-left:13px}
+.taken p{margin:0;font-size:15px;line-height:1.3;color:var(--ink)}
 .acts{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px}
 .acts button,.ask button{min-height:44px;border-radius:10px;background:#573b5f;padding:0 6px}
 .acts .undo:enabled,.over .new{background:var(--last);color:#2a1a2e;font-weight:700}
@@ -207,7 +208,7 @@ function deadDraw(b){
 // history：開局到現在的所有局面。回傳 null 表示棋局繼續
 function result(history){
   const s=history.at(-1);
-  if(!allMoves(s).length)return inCheck(s)?{win:other(s.turn),why:'將死'}:{why:'逼和（無棋可走）'};
+  if(!allMoves(s).length)return inCheck(s)?{win:other(s.turn),why:'將死'}:{why:'逼和',stuck:s.turn};
   if(deadDraw(s.b))return {why:'子力不足'};
   if(s.half>=100)return {why:'50 回合無吃子或動兵'};
   if(s.half>=8){const k=keyOf(s);if(history.filter(h=>keyOf(h)===k).length>=3)return {why:'同一局面出現三次'}}
@@ -651,6 +652,8 @@ function draw(){
     const lead=score(c)-score(other(c));
     lost[other(c)].sort((a,b)=>VALUE[b[1]]-VALUE[a[1]]);
     box.querySelector('.taken').innerHTML=lost[other(c)].map(p=>art(p)).join('')+(lead>0?`<i>+${lead}</i>`:'');
+    // 逼和最容易讓人困惑，用白話說明取代吃子列
+    if(end?.stuck&&!pc)box.querySelector('.taken').innerHTML=`<p>${SIDE[end.stuck]}沒被將軍，但已經無棋可走，所以算和局</p>`;
     box.querySelector('.undo').disabled=back()<0;
     box.querySelector('.redo').disabled=n>=moves.length;
   }
