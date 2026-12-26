@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>面對面西洋棋</title>
+<meta name="claude:search" content="雙人同機的西洋棋（chess）遊戲，兩位玩家把手機平放在中間面對面對弈。點選棋子會顯示可走的路線，走完會標示棋子原本的位置，並可悔棋、取消悔棋與開新局。陶土色棋盤放在深紫色桌面上，上方玩家的面板與棋子會轉向對方。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2a1a2e">
+<style>
+:root{color-scheme:dark;--bg:#2a1a2e;--panel:#3d2843;--ink:#fbeee0;--soft:#cdb6c9;--light:#f4e3cf;--dark:#c27d58;--hint:#075e63;--last:#ffd23f;--check:#d4143c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #7fe3e0;outline-offset:-3px}
+main{height:100%;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+#table{height:100%;container-type:size;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#board{--s:min(100cqw,100cqh - 292px);position:relative;flex:none;width:var(--s);height:var(--s);display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);border-radius:6px;overflow:hidden;box-shadow:0 0 0 3px #5a3a35,0 14px 30px #0008}
+.sq{position:relative;padding:0;background:var(--light);display:grid;place-items:center}
+.sq.d{background:var(--dark)}
+.sq svg{position:absolute;inset:4%;width:92%;height:92%;pointer-events:none}
+.w{--f:#fffaf0;--k:#2b1b20}
+.b{--f:#2b1b20;--k:#f0d9c4}
+svg.w,svg.b{fill:var(--f);stroke:var(--k);stroke-width:3.5;stroke-linejoin:round;stroke-linecap:round}
+.sq .b{transform:rotate(180deg)}
+/* 上一步：到達的格子整格上色；原本的格子加虛線框與淡淡的棋影 */
+.sq.to{background:var(--last)}
+.sq.from{background:#ffe58f}
+.sq.from::before{content:"";position:absolute;inset:5%;border:2.5px dashed #7a4b00;border-radius:8px}
+.ghost{opacity:.3}
+.sq.check{background:var(--check)}
+.sq.sel{box-shadow:inset 0 0 0 4px var(--hint);background:#8fd6d0}
+.sq.go::after{content:"";position:absolute;width:32%;height:32%;border-radius:50%;background:var(--hint);box-shadow:0 0 0 2px #fff9}
+.sq.go.hit::after{width:94%;height:94%;background:none;border:5px solid var(--hint);box-shadow:inset 0 0 0 1.5px #fff9}
+.player{flex:none;width:min(100%,560px);height:136px;padding:10px 12px;border-radius:14px;background:var(--panel);display:grid;grid-template:auto 1fr 44px/minmax(0,1fr);gap:4px}
+#pb{transform:rotate(180deg)}
+.player.on{box-shadow:inset 0 0 0 3px var(--last)}
+.head{display:flex;gap:10px;align-items:baseline;white-space:nowrap}
+.head b{font-size:19px}
+.head span{color:var(--soft);overflow:hidden;text-overflow:ellipsis}
+.on .head span{color:var(--last)}
+.head .alert{color:#ffb3c1!important;font-weight:700}
+.taken{display:flex;align-items:center;font-size:14px;color:var(--soft)}
+.taken svg{width:22px;height:22px;margin-right:-7px;flex:none}
+.taken i{font-style:normal;margin-left:13px}
+.acts{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px}
+.acts button,.ask button{min-height:44px;border-radius:10px;background:#573b5f;padding:0 6px}
+.acts .undo:enabled,.over .new{background:var(--last);color:#2a1a2e;font-weight:700}
+.acts button:disabled{opacity:.38;cursor:default}
+.ask{position:absolute;inset:0;z-index:2;background:#2a1a2ecc;display:grid;place-items:center}
+.ask[hidden]{display:none}
+.ask>div{background:var(--panel);border-radius:14px;padding:14px;text-align:center;width:min(92%,340px)}
+.ask.flip>div{transform:rotate(180deg)}
+.ask p{margin:0 0 10px;font-weight:700}
+.ask .row{display:flex;gap:8px}
+.ask .row button{flex:1}
+.ask .pick{background:var(--light);color:#2b1b20;padding:6px 0;font-size:14px}
+.ask .pick svg{display:block;width:44px;height:44px;margin:auto}
+.ask .yes{background:var(--last);color:#2a1a2e;font-weight:700}
+@media(orientation:landscape) and (max-height:600px){
+#table{flex-direction:row}
+#board{--s:min(100cqh,100cqw - 420px)}
+.player{flex:1;width:auto;height:auto;max-width:300px;grid-template-rows:auto auto auto}
+.head{flex-direction:column;gap:0;white-space:normal}
+.taken{flex-wrap:wrap;min-height:24px}
+.acts{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="P" viewBox="0 0 100 100"><path d="M41 47h18q0 16 13 27H28q13-11 13-27z"/><circle cx="50" cy="34" r="14"/><path d="M22 89v-7q0-8 8-8h40q8 0 8 8v7z"/></symbol>
+<symbol id="R" viewBox="0 0 100 100"><path d="M26 16h12v9h7v-9h10v9h7v-9h12v21l-9 8 3 29H32l3-29-9-8z"/><path d="M35 45h30"/><path d="M20 89v-7q0-8 8-8h44q8 0 8 8v7z"/></symbol>
+<symbol id="N" viewBox="0 0 100 100"><path d="M31 74c0-17 19-20 20-34-6 6-13 6-18 10l-6 5c-8 0-11-7-8-13l13-19c2-4 4-6 7-8l1-10 10 8c23 3 32 26 29 61z"/><circle cx="41" cy="28" r="2.6" fill="var(--k)" stroke="none"/><path d="M58 22c11 7 13 22 12 40" fill="none"/><path d="M20 89v-7q0-8 8-8h44q8 0 8 8v7z"/></symbol>
+<symbol id="B" viewBox="0 0 100 100"><path d="M50 18q19 16 19 30 0 9-9 13l5 13H35l5-13q-9-4-9-13 0-14 19-30z"/><circle cx="50" cy="13" r="5.5"/><path d="M50 32v18M41 41h18M40 61h20" fill="none"/><path d="M20 89v-7q0-8 8-8h44q8 0 8 8v7z"/></symbol>
+<symbol id="Q" viewBox="0 0 100 100"><path d="M14 30l18 19 3-30 15 27 15-27 3 30 18-19-12 44H26z"/><circle cx="13" cy="27" r="5"/><circle cx="35" cy="16" r="5"/><circle cx="65" cy="16" r="5"/><circle cx="87" cy="27" r="5"/><path d="M20 89v-7q0-8 8-8h44q8 0 8 8v7z"/></symbol>
+<symbol id="K" viewBox="0 0 100 100"><path d="M46 5h8v8h8v8h-8v13h-8V21h-8v-8h8z"/><path d="M50 38c8-12 35-11 35 8 0 12-11 17-14 28H29c-3-11-14-16-14-28 0-19 27-20 35-8z"/><path d="M50 38v36" fill="none"/><path d="M20 89v-7q0-8 8-8h44q8 0 8 8v7z"/></symbol>
+</svg>
+<main><div id="table">
+<section class="player b" id="pb" aria-label="黑方"></section>
+<div id="board" role="group" aria-label="棋盤"></div>
+<section class="player w" id="pw" aria-label="白方"></section>
+</div></main>
+<script>
+/* ENGINE-START 西洋棋規則（不碰畫面，tests/ 會單獨取出測試）
+   棋盤是 64 格陣列，0 = a8、63 = h1；棋子寫成 'wP'、'bK'，空格為 '' */
+const DIAG=[[1,1],[1,-1],[-1,1],[-1,-1]],ORTH=[[1,0],[-1,0],[0,1],[0,-1]];
+const JUMP=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]],ALL=[...DIAG,...ORTH];
+const other=c=>c==='w'?'b':'w';
+const step=(i,[dr,dc])=>{const r=(i>>3)+dr,c=(i&7)+dc;return r<0||r>7||c<0||c>7?-1:r*8+c};
+
+function initial(){
+  const back=[...'RNBQKBNR'];
+  return {b:[...back.map(p=>'b'+p),...Array(8).fill('bP'),...Array(32).fill(''),...Array(8).fill('wP'),...back.map(p=>'w'+p)],
+    turn:'w',castle:'KQkq',ep:-1,half:0};
+}
+function attacked(b,sq,by){
+  const slides=(dirs,kinds)=>dirs.some(d=>{
+    let i=step(sq,d);
+    while(i>=0&&!b[i])i=step(i,d);
+    return i>=0&&b[i][0]===by&&kinds.includes(b[i][1]);
+  });
+  const near=(dirs,p)=>dirs.some(d=>{const i=step(sq,d);return i>=0&&b[i]===by+p});
+  const back=by==='w'?1:-1;
+  return near(JUMP,'N')||near(ALL,'K')||near([[back,1],[back,-1]],'P')||slides(DIAG,'BQ')||slides(ORTH,'RQ');
+}
+const inCheck=(s,c=s.turn)=>attacked(s.b,s.b.indexOf(c+'K'),other(c));
+
+// 執行一步棋，回傳新局面（不修改原局面）
+function apply(s,m){
+  const b=s.b.slice(),p=b[m.from],pawn=p[1]==='P',me=p[0];
+  const cap=m.ep?m.to+(me==='w'?8:-8):m.to,taken=b[cap];
+  b[cap]='';b[m.from]='';b[m.to]=m.promo?me+m.promo:p;
+  if(m.castle){const [f,t]=m.castle;b[t]=b[f];b[f]=''}
+  let castle=s.castle;
+  for(const [sq,k] of [[60,'KQ'],[4,'kq'],[63,'K'],[56,'Q'],[7,'k'],[0,'q']])
+    if(m.from===sq||m.to===sq)for(const x of k)castle=castle.replace(x,'');
+  return {b,turn:other(me),castle,ep:pawn&&Math.abs(m.to-m.from)===16?(m.from+m.to)/2:-1,half:pawn||taken?0:s.half+1,taken};
+}
+function legal(s,from){
+  const p=s.b[from],me=s.turn,out=[];
+  if(!p||p[0]!==me)return out;
+  const foe=other(me),add=(to,x)=>out.push({from,to,...x});
+  const run=(dirs,far)=>dirs.forEach(d=>{
+    let i=step(from,d);
+    while(i>=0){
+      if(s.b[i]){if(s.b[i][0]===foe)add(i);break}
+      add(i);if(!far)break;i=step(i,d);
+    }
+  });
+  if(p[1]==='P'){
+    const up=me==='w'?-1:1,r=from>>3;
+    const go=(to,x)=>to<8||to>55?[...'QRBN'].forEach(promo=>add(to,{promo})):add(to,x);
+    const one=step(from,[up,0]);
+    if(one>=0&&!s.b[one]){go(one);if(r===(me==='w'?6:1)&&!s.b[one+8*up])add(one+8*up)}
+    for(const dc of [-1,1]){
+      const t=step(from,[up,dc]);if(t<0)continue;
+      if(s.b[t][0]===foe)go(t);else if(t===s.ep)add(t,{ep:true});
+    }
+  }
+  if(p[1]==='N')run(JUMP);
+  if('BQ'.includes(p[1]))run(DIAG,true);
+  if('RQ'.includes(p[1]))run(ORTH,true);
+  if(p[1]==='K'){
+    run(ALL);
+    const safe=(...q)=>q.every(i=>!attacked(s.b,i,foe)),empty=(...q)=>q.every(i=>!s.b[i]),[k,q]=me==='w'?'KQ':'kq';
+    if(s.castle.includes(k)&&empty(from+1,from+2)&&safe(from,from+1,from+2))add(from+2,{castle:[from+3,from+1]});
+    if(s.castle.includes(q)&&empty(from-1,from-2,from-3)&&safe(from,from-1,from-2))add(from-2,{castle:[from-4,from-1]});
+  }
+  return out.filter(m=>!inCheck(apply(s,m),me));
+}
+const allMoves=s=>s.b.flatMap((p,i)=>p[0]===s.turn?legal(s,i):[]);
+const keyOf=s=>[s.b.map(p=>p||'-').join(''),s.turn,s.castle,allMoves(s).some(m=>m.ep)?s.ep:'-'].join('|');
+function deadDraw(b){
+  const rest=b.map((p,i)=>[p[1],((i>>3)+i)&1]).filter(([p])=>p&&p!=='K');
+  return rest.length===0||rest.length===1&&'BN'.includes(rest[0][0])||rest.every(([p,c])=>p==='B'&&c===rest[0][1]);
+}
+// history：開局到現在的所有局面。回傳 null 表示棋局繼續
+function result(history){
+  const s=history.at(-1);
+  if(!allMoves(s).length)return inCheck(s)?{win:other(s.turn),why:'將死'}:{why:'逼和（無棋可走）'};
+  if(deadDraw(s.b))return {why:'子力不足'};
+  if(s.half>=100)return {why:'50 回合無吃子或動兵'};
+  if(s.half>=8){const k=keyOf(s);if(history.filter(h=>keyOf(h)===k).length>=3)return {why:'同一局面出現三次'}}
+  return null;
+}
+/* ENGINE-END */
+
+{
+const $=id=>document.getElementById(id),KEY='face-chess-v1';
+const NAME={K:'國王',Q:'皇后',R:'城堡',B:'主教',N:'騎士',P:'士兵'},SIDE={w:'白方',b:'黑方'},VALUE={Q:9,R:5,B:3,N:3,P:1};
+const art=(p,cls='')=>`<svg class="${p[0]} ${cls}" aria-hidden="true"><use href="#${p[1]}"/></svg>`;
+const coord=i=>'abcdefgh'[i&7]+(8-(i>>3));
+let moves=[],n=0,hist=[initial()],sel=-1,opts=[],end=null; // moves 含可取消悔棋的步數，n 為目前走到第幾步
+
+const board=$('board');
+for(let i=0;i<64;i++){
+  const q=document.createElement('button');
+  q.onclick=()=>tap(i);board.append(q);
+}
+const squares=[...board.children];
+const ask=document.createElement('div');ask.className='ask';ask.hidden=true;ask.setAttribute('role','dialog');board.append(ask);
+
+for(const c of 'wb'){
+  $('p'+c).innerHTML=`<div class="head"><b>${SIDE[c]}</b><span role="status"></span></div><div class="taken"></div>
+  <div class="acts"><button class="undo">回到上一動</button><button class="redo">取消悔棋</button><button class="new">新局</button></div>`;
+  $('p'+c).querySelector('.undo').onclick=()=>jump(n-1);
+  $('p'+c).querySelector('.redo').onclick=()=>jump(n+1);
+  $('p'+c).querySelector('.new').onclick=()=>{
+    if(!n||end)return reset();
+    dialog(c,'要放棄這一局，重新開始嗎？',[['繼續下','',()=>{}],['開新局','yes',reset]]);
+  };
+}
+function dialog(side,title,buttons){
+  ask.className='ask'+(side==='b'?' flip':'');
+  ask.innerHTML=`<div><p>${title}</p><div class="row">${buttons.map(([t,c])=>`<button class="${c}">${t}</button>`).join('')}</div></div>`;
+  ask.querySelectorAll('button').forEach((el,i)=>el.onclick=()=>{ask.hidden=true;buttons[i][2]()});
+  ask.hidden=false;ask.querySelector('button').focus({preventScroll:true});
+}
+ask.onclick=e=>{if(e.target===ask)ask.hidden=true};
+
+function reset(){moves=[];n=0;hist=[initial()];refresh()}
+function jump(to){
+  if(to<0||to>moves.length)return;
+  if(to<n)hist.length=to+1;else hist.push(apply(hist.at(-1),moves[n]));
+  n=to;refresh();
+}
+function play(m){moves.length=n;moves.push(m);jump(n+1)}
+function tap(i){
+  if(end)return;
+  const s=hist.at(-1),hits=opts.filter(m=>m.to===i);
+  if(hits.length>1)return dialog(s.turn,'士兵升變，請選擇棋子',hits.map(m=>[art(s.turn+m.promo)+NAME[m.promo],'pick',()=>play(m)]));
+  if(hits.length)return play(hits[0]);
+  if(s.b[i][0]===s.turn&&i!==sel){sel=i;opts=legal(s,i)}else{sel=-1;opts=[]}
+  draw();
+}
+function refresh(){
+  sel=-1;opts=[];ask.hidden=true;end=result(hist);
+  try{localStorage.setItem(KEY,JSON.stringify(save()))}catch{}
+  draw();
+}
+const save=()=>({moves,n});
+// 用規則逐步重播存檔，遇到不合法的步數就停在那裡
+function load(d){
+  if(!d||!Array.isArray(d.moves))return;
+  const all=[initial()],ok=[];
+  for(const m of d.moves){
+    const f=legal(all.at(-1),m?.from).find(x=>x.to===m.to&&x.promo===m.promo);
+    if(!f)break;
+    ok.push(f);all.push(apply(all.at(-1),f));
+  }
+  moves=ok;n=Math.max(0,Math.min(ok.length,d.n|0));hist=all.slice(0,n+1);
+}
+function draw(){
+  const s=hist.at(-1),last=n?moves[n-1]:null,check=inCheck(s);
+  squares.forEach((q,i)=>{
+    const p=s.b[i],go=opts.some(m=>m.to===i),hit=go&&(p||opts.some(m=>m.to===i&&m.ep)),from=last?.from===i;
+    q.className=['sq',((i>>3)+i)&1&&'d',from&&'from',last?.to===i&&'to',check&&p===s.turn+'K'&&'check',i===sel&&'sel',go&&'go',hit&&'hit'].filter(Boolean).join(' ');
+    q.innerHTML=p?art(p):from?art(hist.at(-2).b[i],'ghost'):'';
+    q.setAttribute('aria-label',coord(i)+(p?SIDE[p[0]]+NAME[p[1]]:'空格')+(go?'，可走':'')+(from?'，上一步的起點':''));
+  });
+  const lost={w:[],b:[]};
+  hist.forEach(h=>{if(h.taken)lost[h.taken[0]].push(h.taken)});
+  const score=c=>s.b.reduce((t,p)=>t+(p[0]===c&&VALUE[p[1]]||0),0);
+  for(const c of 'wb'){
+    const box=$('p'+c),me=s.turn===c,st=box.querySelector('.head span');
+    let t;
+    if(end)t=end.win?(end.win===c?'你贏了！':'你輸了，')+end.why:'和局：'+end.why;
+    else if(!me)t='等待對方下棋';
+    else if(sel>=0&&!opts.length)t=`這顆${NAME[s.b[sel][1]]}目前無路可走`+(check?'（被將軍）':'');
+    else t=check?'被將軍！請保護國王':'輪到你了';
+    st.textContent=t;st.className=!end&&me&&check?'alert':'';
+    box.classList.toggle('on',end?end.win===c:me);box.classList.toggle('over',!!end);
+    const lead=score(c)-score(other(c));
+    lost[other(c)].sort((a,b)=>VALUE[b[1]]-VALUE[a[1]]);
+    box.querySelector('.taken').innerHTML=lost[other(c)].map(p=>art(p)).join('')+(lead>0?`<i>+${lead}</i>`:'');
+    box.querySelector('.undo').disabled=!n;
+    box.querySelector('.redo').disabled=n>=moves.length;
+  }
+}
+const start=d=>{
+  if(!d?.moves)try{d=JSON.parse(localStorage.getItem(KEY))}catch{}
+  load(d);refresh();
+};
+const hot=window.claude?.hot;
+hot?.snapshot?.(save);
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>
