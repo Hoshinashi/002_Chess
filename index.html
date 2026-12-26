@@ -32,6 +32,9 @@ main{height:100%;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area
 .file.far{grid-area:1/2}.rank.far{grid-area:2/3}
 .far span{transform:rotate(180deg)}
 #table:not(.face) .far{display:none}
+/* 不顯示座標時收掉外框，棋盤用滿寬度 */
+#table.plain #frame{--g:0px;--o:0px;box-shadow:0 0 0 3px #5a3a35,0 14px 30px #0008}
+.plain .axis{display:none}
 #board{grid-area:2/2;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);border-radius:3px;overflow:hidden}
 .sq{position:relative;padding:0;background:var(--light);display:grid;place-items:center}
 .sq.d{background:var(--dark)}
@@ -70,6 +73,13 @@ legend{padding:0 0 6px;color:var(--soft)}
 #menu input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
 #menu label:has(:checked){background:var(--light);color:#2b1b20;font-weight:700}
 #menu label:has(:checked) small{color:#5e4038;font-weight:400}
+#menu .toggle,#menu .toggle:has(:checked){display:flex;align-items:center;justify-content:space-between;padding:8px 14px;text-align:left;background:var(--panel);color:var(--ink);font-weight:400}
+#menu .toggle small,#menu .toggle:has(:checked) small{display:block;color:var(--soft)}
+.toggle i{flex:none;width:52px;height:30px;border-radius:15px;padding:3px;background:#7b6482}
+.toggle i::before{content:"";display:block;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
+.toggle :checked+i{background:var(--last)}
+.toggle :checked+i::before{transform:translateX(22px);background:#2a1a2e}
+@media(prefers-reduced-motion:reduce){.toggle i::before{transition:none}}
 #menu label:has(:focus-visible){outline:3px solid #7fe3e0;outline-offset:2px}
 #menu button{min-height:52px;border-radius:12px;background:#573b5f;padding:6px 10px}
 #menu button.main{background:var(--last);color:#2a1a2e;font-weight:700;font-size:18px}
@@ -142,6 +152,7 @@ legend{padding:0 0 6px;color:var(--soft)}
 <label><input type="radio" name="color" value="w" id="c-w" checked>白方<small>先下</small></label>
 <label><input type="radio" name="color" value="b" id="c-b">黑方<small>後下</small></label>
 <label><input type="radio" name="color" value="r" id="c-r">隨機</label></fieldset>
+<label class="toggle"><span>顯示棋盤座標<small>開啟後棋盤會稍微變小</small></span><input type="checkbox" role="switch" name="coords" id="coords"><i></i></label>
 <button id="go">開始新局</button>
 <p id="warn" hidden>開始新局後，目前這一局就不會保留</p>
 </form></div>
@@ -522,7 +533,7 @@ const NAME={K:'國王',Q:'皇后',R:'城堡',B:'主教',N:'騎士',P:'士兵'},S
 const art=(p,cls='')=>`<svg class="${p[0]} ${cls}" aria-hidden="true"><use href="#${p[1]}"/></svg>`;
 const coord=i=>'abcdefgh'[i&7]+(8-(i>>3));
 const LEVEL={novice:'新手',expert:'專家',master:'大師'};
-let game={mode:'human',level:'novice',me:'w'},color='w'; // me：電腦對戰時玩家的顏色；color：選單上的選擇（可能是隨機）
+let game={mode:'human',level:'novice',me:'w'},color='w',coords=false; // me：電腦對戰時玩家的顏色；color：選單上的選擇（可能是隨機）
 let moves=[],n=0,hist=[initial()],sel=-1,opts=[],end=null; // moves 含可取消悔棋的步數，n 為目前走到第幾步
 
 const board=$('board');
@@ -550,7 +561,7 @@ const menu=$('menu'),form=menu.querySelector('form');
 const val=k=>form.elements[k].value;
 function openMenu(flip){
   stopThinking();ask.hidden=true;
-  form.elements.mode.value=game.mode;form.elements.level.value=game.level;form.elements.color.value=color;
+  form.elements.mode.value=game.mode;form.elements.level.value=game.level;form.elements.color.value=color;form.elements.coords.checked=coords;
   const live=n>0;
   $('resume').hidden=!live;$('warn').hidden=!live||!!end;
   $('resume').textContent=(end?'回到棋盤（':'繼續這一局（')+(game.mode==='pc'?'電腦・'+LEVEL[game.level]:'真人對戰')+'）';
@@ -558,7 +569,10 @@ function openMenu(flip){
   menu.classList.toggle('flip',!!flip);menu.hidden=false;modeChanged();
 }
 function modeChanged(){form.querySelectorAll('.pcset').forEach(f=>f.hidden=val('mode')!=='pc')}
-form.onchange=modeChanged;
+form.onchange=e=>{
+  if(e.target.id==='coords'){coords=e.target.checked;refresh()} // 顯示設定立即生效，不必開新局
+  else modeChanged();
+};
 $('resume').onclick=()=>{menu.hidden=true;refresh()};
 form.onsubmit=e=>{
   e.preventDefault();color=val('color');
@@ -624,13 +638,14 @@ function refresh(){
   try{localStorage.setItem(KEY,JSON.stringify(save()))}catch{}
   draw();pcMove();
 }
-const save=()=>({moves,n,game,color});
+const save=()=>({moves,n,game,color,coords});
 // 用規則逐步重播存檔，遇到不合法的步數就停在那裡
 function load(d){
   if(!d||!Array.isArray(d.moves))return;
   const g=d.game; // 舊版存檔沒有這一項，當成真人對戰
   if(g&&LEVEL[g.level])game={mode:g.mode==='pc'?'pc':'human',level:g.level,me:g.me==='b'?'b':'w'};
   if(['w','b','r'].includes(d.color))color=d.color;
+  coords=d.coords===true;
   const all=[initial()],ok=[];
   for(const m of d.moves){
     const f=legal(all.at(-1),m?.from).find(x=>x.to===m.to&&x.promo===m.promo);
@@ -641,7 +656,7 @@ function load(d){
 }
 function draw(){
   const s=hist.at(-1),last=n?moves[n-1]:null,check=inCheck(s),vs=game.mode==='pc',flip=vs&&game.me==='b';
-  $('table').className=vs?flip?'flip':'':'face';
+  $('table').className=(vs?flip?'flip':'':'face')+(coords?'':' plain');
   document.querySelectorAll('.axis').forEach(x=>{
     const names=[...(x.classList.contains('file')?'abcdefgh':'87654321')];if(flip)names.reverse();
     x.innerHTML=names.map(c=>`<span>${c}</span>`).join('');
