@@ -61,7 +61,7 @@ svg.w,svg.b{fill:var(--f);stroke:var(--k);stroke-width:3.5;stroke-linejoin:round
 #menu{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;display:grid;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 #menu[hidden]{display:none}
 #menu.flip{transform:rotate(180deg)}
-#menu form{width:min(100%,420px);margin:auto;display:grid;gap:16px}
+#menu form{width:min(100%,420px);margin:auto;display:grid;gap:13px}
 #menu h1{margin:0;font-size:36px;line-height:1.1;display:flex;align-items:center;gap:12px}
 #menu h1 svg{width:64px;height:64px;flex:none}
 fieldset{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -84,7 +84,7 @@ legend{padding:0 0 6px;color:var(--soft)}
 #menu button{min-height:52px;border-radius:12px;background:#573b5f;padding:6px 10px}
 #menu button.main{background:var(--last);color:#2a1a2e;font-weight:700;font-size:18px}
 #menu button[hidden]{display:none}
-#warn{margin:-6px 0 0;font-size:14px;color:var(--soft);text-align:center}
+#warn{margin:-4px 0 0;font-size:14px;color:var(--soft);text-align:center}
 .player.on{box-shadow:inset 0 0 0 3px var(--last)}
 .head{display:flex;gap:10px;align-items:baseline;white-space:nowrap}
 .head b{font-size:19px}
@@ -99,6 +99,9 @@ legend{padding:0 0 6px;color:var(--soft)}
 .acts button,.ask button{min-height:44px;border-radius:10px;background:#573b5f;padding:0 6px}
 .acts .undo:enabled,.over .new{background:var(--last);color:#2a1a2e;font-weight:700}
 .acts button:disabled{opacity:.38;cursor:default}
+.moving{visibility:hidden}
+#fx{position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+#fx svg{position:absolute;will-change:transform}
 .ask{position:absolute;inset:0;z-index:2;background:#2a1a2ecc;display:grid;place-items:center}
 .ask[hidden]{display:none}
 .ask>div{background:var(--panel);border-radius:14px;padding:14px;text-align:center;width:min(92%,340px)}
@@ -138,6 +141,7 @@ legend{padding:0 0 6px;color:var(--soft)}
 </div>
 <section class="player w" id="pw" aria-label="白方"></section>
 </div></main>
+<div id="fx" aria-hidden="true"></div>
 <div id="menu"><form>
 <h1><svg class="w" aria-hidden="true"><use href="#N"/></svg>西洋棋</h1>
 <button type="button" id="resume" class="main" hidden></button>
@@ -153,6 +157,7 @@ legend{padding:0 0 6px;color:var(--soft)}
 <label><input type="radio" name="color" value="b" id="c-b">黑方<small>後下</small></label>
 <label><input type="radio" name="color" value="r" id="c-r">隨機</label></fieldset>
 <label class="toggle"><span>顯示棋盤座標<small>開啟後棋盤會稍微變小</small></span><input type="checkbox" role="switch" name="coords" id="coords"><i></i></label>
+<label class="toggle"><span>音效<small>棋子移動與吃子的聲音</small></span><input type="checkbox" role="switch" name="sound" id="sound" checked><i></i></label>
 <button id="go">開始新局</button>
 <p id="warn" hidden>開始新局後，目前這一局就不會保留</p>
 </form></div>
@@ -533,7 +538,7 @@ const NAME={K:'國王',Q:'皇后',R:'城堡',B:'主教',N:'騎士',P:'士兵'},S
 const art=(p,cls='')=>`<svg class="${p[0]} ${cls}" aria-hidden="true"><use href="#${p[1]}"/></svg>`;
 const coord=i=>'abcdefgh'[i&7]+(8-(i>>3));
 const LEVEL={novice:'新手',expert:'專家',master:'大師'};
-let game={mode:'human',level:'novice',me:'w'},color='w',coords=false; // me：電腦對戰時玩家的顏色；color：選單上的選擇（可能是隨機）
+let game={mode:'human',level:'novice',me:'w'},color='w',coords=false,sound=true; // me：電腦對戰時玩家的顏色；color：選單上的選擇（可能是隨機）
 let moves=[],n=0,hist=[initial()],sel=-1,opts=[],end=null; // moves 含可取消悔棋的步數，n 為目前走到第幾步
 
 const board=$('board');
@@ -561,7 +566,7 @@ const menu=$('menu'),form=menu.querySelector('form');
 const val=k=>form.elements[k].value;
 function openMenu(flip){
   stopThinking();ask.hidden=true;
-  form.elements.mode.value=game.mode;form.elements.level.value=game.level;form.elements.color.value=color;form.elements.coords.checked=coords;
+  form.elements.mode.value=game.mode;form.elements.level.value=game.level;form.elements.color.value=color;form.elements.coords.checked=coords;form.elements.sound.checked=sound;
   const live=n>0;
   $('resume').hidden=!live;$('warn').hidden=!live||!!end;
   $('resume').textContent=(end?'回到棋盤（':'繼續這一局（')+(game.mode==='pc'?'電腦・'+LEVEL[game.level]:'真人對戰')+'）';
@@ -571,6 +576,7 @@ function openMenu(flip){
 function modeChanged(){form.querySelectorAll('.pcset').forEach(f=>f.hidden=val('mode')!=='pc')}
 form.onchange=e=>{
   if(e.target.id==='coords'){coords=e.target.checked;refresh()} // 顯示設定立即生效，不必開新局
+  else if(e.target.id==='sound'){sound=e.target.checked;refresh();noise('move',0)} // 打開時先試聽一聲
   else modeChanged();
 };
 $('resume').onclick=()=>{menu.hidden=true;refresh()};
@@ -624,7 +630,92 @@ function jump(to){
   if(to<n)hist.length=to+1;else for(let i=n;i<to;i++)hist.push(apply(hist.at(-1),moves[i]));
   n=to;refresh();
 }
-function play(m){moves.length=n;moves.push(m);jump(n+1)}
+function play(m){
+  const before=hist.at(-1);
+  moves.length=n;moves.push(m);jump(n+1);
+  animate(before,m);
+}
+
+/* 特效：真正的棋子先隱藏，由 #fx 裡的替身滑過去，到定位後再換回來。
+   hidden 記住目前藏起來的東西，畫面重畫（例如動畫途中點選棋子）時會再套用一次 */
+const SLIDE=240,HIT=170,FLY=450; // 毫秒：滑動時間、被吃的棋子起飛時間點、飛行時間
+const fx=$('fx');let run=0,hidden={sq:new Set(),tray:null};
+function stopFx(){run++;fx.innerHTML='';hidden={sq:new Set(),tray:null}}
+function traySlot(){
+  if(!hidden.tray)return null;
+  const [p,c]=hidden.tray;
+  return [...$('p'+c).querySelectorAll('.taken svg')].filter(x=>x.firstElementChild.getAttribute('href')==='#'+p[1]).at(-1);
+}
+function hide(){
+  squares.forEach((q,i)=>q.querySelector('svg:not(.ghost)')?.classList.toggle('moving',hidden.sq.has(i)));
+  document.querySelectorAll('.taken .moving').forEach(x=>x.classList.remove('moving'));
+  traySlot()?.classList.add('moving');
+}
+const middle=r=>[r.x+r.width/2,r.y+r.height/2];
+function ghostFly(p,from,to,opt){
+  const holder=document.createElement('div');holder.innerHTML=art(p);
+  const el=holder.firstChild,[x0,y0]=middle(from),[x1,y1]=middle(to),w=from.width*.92,k=opt.size?opt.size/w:1,[a0,a1]=opt.turn;
+  Object.assign(el.style,{left:x0-w/2+'px',top:y0-w/2+'px',width:w+'px',height:w+'px'});
+  fx.append(el);
+  const at=(f,s,o=1)=>({transform:`translate(${(x1-x0)*f}px,${(y1-y0)*f}px) scale(${s}) rotate(${a0+(a1-a0)*f}deg)`,opacity:o});
+  const id=run;
+  el.animate(opt.size?[at(0,1),{...at(.25,1.25),offset:.3},at(1,k,opt.fade?0:1)]:[at(0,1),at(1,1)],
+    {duration:opt.ms,delay:opt.delay||0,easing:opt.size?'ease-in-out':'cubic-bezier(.3,.1,.25,1)',fill:'both'})
+    .onfinish=()=>{if(id===run){el.remove();opt.done();hide()}};
+}
+function animate(s,m){
+  const p=s.b[m.from],me=p[0],taken=hist.at(-1).taken,face=game.mode==='human';
+  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches||!fx.animate;
+  noise(taken?'take':'move',calm?0:taken?HIT:SLIDE-40,calm?0:HIT+FLY);
+  if(calm)return;
+  const rect=i=>squares[i].getBoundingClientRect(),angle=c=>face&&c==='b'?180:0;
+  const slide=(q,a,b)=>{hidden.sq.add(b);ghostFly(q,rect(a),rect(b),{ms:SLIDE,turn:[angle(q[0]),angle(q[0])],done:()=>hidden.sq.delete(b)})};
+  slide(p,m.from,m.to);
+  if(m.castle)slide(me+'R',...m.castle);
+  if(taken){
+    hidden.tray=[taken,me];
+    const slot=traySlot(),box=$('p'+me).querySelector('.taken').getBoundingClientRect(); // 逼和時該列改成說明文字，就飛過去淡出
+    const cap=m.ep?m.to+(me==='w'?8:-8):m.to;
+    ghostFly(taken,rect(cap),slot?slot.getBoundingClientRect():box,{ms:FLY,delay:HIT,size:22,fade:!slot,turn:[angle(taken[0]),angle(me)],done:()=>hidden.tray=null});
+  }
+  hide();
+}
+addEventListener('resize',()=>{stopFx();hide()});
+
+// 音效：用 Web Audio 即時合成木頭敲擊聲。手機要等玩家點過畫面才准出聲，所以在點擊時喚醒
+let audio=null,hiss=null;
+function wake(){
+  if(!sound)return;
+  try{
+    if(!audio){
+      if(navigator.audioSession)navigator.audioSession.type='ambient'; // 不打斷正在播放的音樂
+      audio=new (window.AudioContext||window.webkitAudioContext)();
+      hiss=audio.createBuffer(1,audio.sampleRate/2,audio.sampleRate);
+      const d=hiss.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    }
+    if(audio.state!=='running')audio.resume().catch(()=>{});
+  }catch{audio=null}
+}
+document.addEventListener('click',wake,true);
+function noise(kind,wait,land){
+  if(!sound||!audio||document.hidden)return;
+  const t0=audio.currentTime+wait/1000;
+  const env=(t,vol,len)=>{const g=audio.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);g.connect(audio.destination);return g};
+  const knock=(t,f,vol,len)=>{ // 低頻的「咚」加上短促的碰撞雜音
+    const o=audio.createOscillator();o.type='triangle';
+    o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.55,t+len);
+    o.connect(env(t,vol,len));o.start(t);o.stop(t+len);
+    hush(t,f*7,vol*.7,.035);
+  };
+  const hush=(t,f,vol,len,to=f)=>{
+    const s=audio.createBufferSource(),b=audio.createBiquadFilter();s.buffer=hiss;b.type='bandpass';b.Q.value=1;
+    b.frequency.setValueAtTime(f,t);b.frequency.exponentialRampToValueAtTime(to,t+len);
+    s.connect(b).connect(env(t,vol,len));s.start(t);s.stop(t+len);
+  };
+  if(kind==='move')return knock(t0,260,.45,.1);
+  knock(t0,150,.6,.16);knock(t0+.05,330,.35,.08);       // 兩顆棋子相撞
+  if(land>wait){hush(t0+.09,900,.16,.32,2600);knock(t0+(land-wait)/1000,520,.22,.06)} // 飛過去、落進面板
+}
 function tap(i){
   if(end||pcTurn())return;
   const s=hist.at(-1),hits=opts.filter(m=>m.to===i);
@@ -634,18 +725,19 @@ function tap(i){
   draw();
 }
 function refresh(){
+  stopFx();
   sel=-1;opts=[];ask.hidden=true;end=result(hist);
   try{localStorage.setItem(KEY,JSON.stringify(save()))}catch{}
   draw();pcMove();
 }
-const save=()=>({moves,n,game,color,coords});
+const save=()=>({moves,n,game,color,coords,sound});
 // 用規則逐步重播存檔，遇到不合法的步數就停在那裡
 function load(d){
   if(!d||!Array.isArray(d.moves))return;
   const g=d.game; // 舊版存檔沒有這一項，當成真人對戰
   if(g&&LEVEL[g.level])game={mode:g.mode==='pc'?'pc':'human',level:g.level,me:g.me==='b'?'b':'w'};
   if(['w','b','r'].includes(d.color))color=d.color;
-  coords=d.coords===true;
+  coords=d.coords===true;sound=d.sound!==false;
   const all=[initial()],ok=[];
   for(const m of d.moves){
     const f=legal(all.at(-1),m?.from).find(x=>x.to===m.to&&x.promo===m.promo);
@@ -690,6 +782,7 @@ function draw(){
     box.querySelector('.undo').disabled=back()<0;
     box.querySelector('.redo').disabled=n>=moves.length;
   }
+  hide();
 }
 menu.hidden=false;
 const start=d=>{
