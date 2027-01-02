@@ -1,5 +1,7 @@
 # 西洋棋
 
+網址：https://dawnchess.hoshinashi26.workers.dev/
+
 手機上的西洋棋，有兩種模式：
 
 - **真人對戰**：兩個人用同一台手機面對面下
