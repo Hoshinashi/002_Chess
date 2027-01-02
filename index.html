@@ -806,6 +806,10 @@ const hot=window.claude?.hot;
 hot?.snapshot?.(save);
 hot?.ready?hot.ready(start):start(hot?.data);
 }
+
+// 離線功能：存一份遊戲在手機裡（見 sw.js）。舊網址只負責轉址，不需要
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&location.hostname!=='hoshinashi.github.io')
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
