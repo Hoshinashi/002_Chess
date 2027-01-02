@@ -18,3 +18,7 @@
 - 棋局自動存在瀏覽器中，重新整理可接續
 
 規則測試：`node --test`
+
+## 上架
+
+推送到 `claude/dazzling-cerf-8sc22y` 分支後，由 Cloudflare Workers 部署。舊網址 https://hoshinashi.github.io/002_Chess/ 會自動轉到新網址，所以 GitHub Pages 要保持開啟。細節見 `CLAUDE.md`。
